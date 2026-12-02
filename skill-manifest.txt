@@ -1,0 +1,25 @@
+# Files that make up the powerbi-simulator skill. Only these go into the skill zip
+# (python scripts/build_archive.py --skill). Tests, CI and repository docs stay out.
+LICENSE
+SKILL.md
+examples/demo_sales/README.md
+examples/demo_sales/customers.csv
+examples/demo_sales/inventory-request.json
+examples/demo_sales/model-audit-request.json
+examples/demo_sales/net-sales-by-category-request.json
+examples/demo_sales/orders.csv
+examples/demo_sales/products.csv
+examples/demo_sales/report-request.json
+examples/demo_sales/west-region-request.json
+protocols/aggregation.md
+protocols/data-audit.md
+protocols/dax-m.md
+protocols/report-design.md
+protocols/semantic-model.md
+protocols/validation.md
+references/companion-runtime.md
+references/semantic-model-guide.md
+scripts/analyze.py
+scripts/bi_report.py
+scripts/requirements.txt
+templates/workspace-state.md

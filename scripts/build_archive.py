@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Build a deterministic ZIP from explicitly approved release files."""
+"""Build a deterministic ZIP from explicitly approved release files.
+
+By default this builds the full source archive from release-manifest.txt.
+With --skill it builds the installable skill zip instead: the files listed in
+skill-manifest.txt inside one folder named powerbi-simulator/, with no tests,
+CI or repository metadata, ready to unzip into an agent's skills folder.
+"""
 from __future__ import annotations
 
 import argparse
@@ -15,6 +21,9 @@ from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile, ZipInfo
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = PACKAGE_ROOT.parent / f"{PACKAGE_ROOT.name}.zip"
 RELEASE_MANIFEST = "release-manifest.txt"
+SKILL_MANIFEST = "skill-manifest.txt"
+SKILL_NAME = "powerbi-simulator"
+DEFAULT_SKILL_OUTPUT = PACKAGE_ROOT / "dist" / f"{SKILL_NAME}.zip"
 EXCLUDED_DIRECTORIES = {".git", ".pytest_cache", "__pycache__", ".venv", "venv"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo"}
 FIXED_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
@@ -28,11 +37,16 @@ def _is_within(path: Path, parent: Path) -> bool:
         return False
 
 
-def _source_files(source_root: Path) -> tuple[Path, list[tuple[Path, Path]]]:
+def _source_files(
+    source_root: Path,
+    manifest_name: str = RELEASE_MANIFEST,
+    *,
+    include_manifest: bool = True,
+) -> tuple[Path, list[tuple[Path, Path]]]:
     root = Path(source_root).expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"Source root is not a directory: {root}")
-    manifest_path = root / RELEASE_MANIFEST
+    manifest_path = root / manifest_name
     if manifest_path.is_symlink() or not manifest_path.is_file():
         raise ValueError(f"Required release manifest is missing or not a regular file: {manifest_path}")
 
@@ -51,8 +65,8 @@ def _source_files(source_root: Path) -> tuple[Path, list[tuple[Path, Path]]]:
             or any(part in {"", ".", ".."} for part in relative.parts)
         ):
             raise ValueError(f"Unsafe release-manifest path on line {line_number}: {entry!r}")
-        if entry == RELEASE_MANIFEST:
-            raise ValueError(f"{RELEASE_MANIFEST} is included automatically and must not list itself")
+        if entry == manifest_name:
+            raise ValueError(f"{manifest_name} must not list itself")
         if entry in seen:
             raise ValueError(f"Duplicate release-manifest path on line {line_number}: {entry!r}")
         seen.add(entry)
@@ -76,18 +90,28 @@ def _source_files(source_root: Path) -> tuple[Path, list[tuple[Path, Path]]]:
             raise ValueError(f"Release-manifest path is not a regular file: {entry!r}")
         files.append((path, relative))
 
-    files.append((manifest_path, PurePosixPath(RELEASE_MANIFEST)))
+    if include_manifest:
+        files.append((manifest_path, PurePosixPath(manifest_name)))
     files.sort(key=lambda item: item[1].as_posix())
     return root, files
 
 
-def build_archive_bytes(source_root: Path = PACKAGE_ROOT) -> tuple[bytes, int]:
+def build_archive_bytes(
+    source_root: Path = PACKAGE_ROOT,
+    *,
+    skill: bool = False,
+) -> tuple[bytes, int]:
     """Return normalized ZIP bytes and the number of included regular files.
 
     The output is byte-reproducible with the same Python and zlib implementation.
     Cross-version compression streams are not guaranteed to be identical.
     """
-    root, files = _source_files(source_root)
+    if skill:
+        root, files = _source_files(source_root, SKILL_MANIFEST, include_manifest=False)
+        folder = SKILL_NAME
+    else:
+        root, files = _source_files(source_root)
+        folder = root.name
     buffer = io.BytesIO()
     with ZipFile(
         buffer,
@@ -96,14 +120,14 @@ def build_archive_bytes(source_root: Path = PACKAGE_ROOT) -> tuple[bytes, int]:
         compresslevel=9,
         strict_timestamps=True,
     ) as archive:
-        root_info = ZipInfo(f"{root.name}/", FIXED_TIMESTAMP)
+        root_info = ZipInfo(f"{folder}/", FIXED_TIMESTAMP)
         root_info.external_attr = (stat.S_IFDIR | 0o755) << 16
         root_info.compress_type = ZIP_DEFLATED
         archive.writestr(root_info, b"")
         for path, relative in files:
             if relative.is_absolute() or ".." in relative.parts:
                 raise ValueError(f"Unsafe archive path: {relative}")
-            name = f"{root.name}/{relative.as_posix()}"
+            name = f"{folder}/{relative.as_posix()}"
             info = ZipInfo(name, FIXED_TIMESTAMP)
             info.external_attr = (stat.S_IFREG | 0o644) << 16
             info.compress_type = ZIP_DEFLATED
@@ -116,16 +140,17 @@ def write_archive(
     source_root: Path = PACKAGE_ROOT,
     *,
     verify_reproducible: bool = False,
+    skill: bool = False,
 ) -> tuple[int, str]:
     """Atomically write a source ZIP, optionally comparing two fresh builds."""
     root = Path(source_root).expanduser().resolve()
     target = Path(destination).expanduser().resolve()
-    if _is_within(target, root):
+    if not skill and _is_within(target, root):
         raise ValueError("Archive output must be outside the source tree")
 
-    payload, file_count = build_archive_bytes(root)
+    payload, file_count = build_archive_bytes(root, skill=skill)
     if verify_reproducible:
-        repeated, repeated_count = build_archive_bytes(root)
+        repeated, repeated_count = build_archive_bytes(root, skill=skill)
         if file_count != repeated_count or payload != repeated:
             raise RuntimeError("Two source archive builds were not byte-identical")
 
@@ -160,8 +185,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--output",
         type=Path,
-        default=DEFAULT_OUTPUT,
-        help=f"Destination outside the source tree (default: {DEFAULT_OUTPUT})",
+        default=None,
+        help=(
+            f"Destination (default: {DEFAULT_OUTPUT}, outside the source tree; "
+            f"with --skill: dist/{SKILL_NAME}.zip)"
+        ),
+    )
+    parser.add_argument(
+        "--skill",
+        action="store_true",
+        help=f"Build the installable skill zip from {SKILL_MANIFEST} instead of the source archive",
     )
     parser.add_argument(
         "--verify-reproducible",
@@ -169,10 +202,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Build twice and require identical ZIP bytes before writing",
     )
     args = parser.parse_args(argv)
+    if args.output is None:
+        args.output = DEFAULT_SKILL_OUTPUT if args.skill else DEFAULT_OUTPUT
     try:
         file_count, digest = write_archive(
             args.output,
             verify_reproducible=args.verify_reproducible,
+            skill=args.skill,
         )
     except (BadZipFile, OSError, RuntimeError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

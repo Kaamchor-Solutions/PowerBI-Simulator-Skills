@@ -22,6 +22,8 @@ Use `python3` instead of `python` where needed. The helper is pure Python apart 
 
 ## Skills-aware coding harness
 
+The simplest route is the skill zip, `powerbi-simulator.zip`, attached to each release (or built with `python scripts/build_archive.py --skill`): it holds a folder named `powerbi-simulator` with only the skill files. Claude Code users can also install it from the Kaamchor plugin marketplace. The README's [Install](../README.md#install) section has both routes and a table of skills folders for each harness.
+
 If your coding agent supports the open Agent Skills folder convention, install the whole repository under a skill directory named `powerbi-simulator` in the location documented by that harness. Keep `SKILL.md`, `protocols/`, `references/`, `scripts/`, and templates together. Some tools expose slash-command invocation; others select skills automatically from the prompt. The exact folder and invocation are host-specific—follow current provider documentation.
 
 When the agent can run Python, install the helper dependency in the same environment it will use. Tell the agent to run only the supported helper actions and inspect `valid` before interpretation. A host sandbox may not be able to reach your local files, even if a local terminal can.

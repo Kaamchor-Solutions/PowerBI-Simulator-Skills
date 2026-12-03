@@ -1,4 +1,8 @@
 # Approved files for the source archive. The manifest itself is included automatically.
+.github/ISSUE_TEMPLATE/bug_report.md
+.github/ISSUE_TEMPLATE/feature_request.md
+.github/PULL_REQUEST_TEMPLATE.md
+.github/workflows/release.yml
 .github/workflows/tests.yml
 .gitignore
 CHANGELOG.md
@@ -38,6 +42,7 @@ scripts/analyze.py
 scripts/bi_report.py
 scripts/build_archive.py
 scripts/requirements.txt
+skill-manifest.txt
 templates/workspace-state.md
 tests/llm_conformance/README.md
 tests/llm_conformance/cases.json
@@ -47,4 +52,5 @@ tests/test_analyze.py
 tests/test_archive_builder.py
 tests/test_demo_data.py
 tests/test_llm_conformance.py
+tests/test_skill_archive.py
 tests/test_skill_metadata.py

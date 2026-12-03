@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add an installable skill zip (`python scripts/build_archive.py --skill`, files listed in `skill-manifest.txt`) and a release workflow that attaches it on tag. The default source archive is unchanged.
+- README: one Install section (release zip, Claude Code plugin marketplace, skills-folder table, and pasting `SYSTEM_PROMPT.md` for chat apps), an example of the helper's output, and links to the other Kaamchor skills.
+- Add issue and pull request templates.
+
 ## 0.1.0 — 2026-10-12
 
 - Add provider-neutral Power BI-style LLM skill and copy-paste system prompt.
